@@ -238,10 +238,14 @@
                 if (!operator) throw new Error('Offline setup nahi mila.');
                 return deriveVerifier(pin, operator.pin_salt, operator.pin_iterations).then(function (verifier) {
                     if (verifier !== operator.pin_verifier) throw new Error('Offline PIN sahi nahi hai.');
-                    window.aadhyaOfflineSession = operator;
-                    localStorage.setItem('aadhyaOfflineSession', JSON.stringify(operator));
-                    localStorage.setItem('aadhyaOfflineLoginActive', '1');
-                    window.location.href = base_url + '/admin/dashboard';
+                    var dashboardUrl = base_url + '/admin/dashboard';
+                    return caches.match(dashboardUrl, { cacheName: 'aadhya-offline-v2' }).then(function (dashboard) {
+                        if (!dashboard) throw new Error('Offline dashboard save nahi mila. Online login karke Offline Setup dobara karein.');
+                        window.aadhyaOfflineSession = operator;
+                        localStorage.setItem('aadhyaOfflineSession', JSON.stringify(operator));
+                        localStorage.setItem('aadhyaOfflineLoginActive', '1');
+                        window.location.href = dashboardUrl;
+                    });
                 });
             }).catch(function (error) {
                 statusBox.className = 'text-danger mt-2';

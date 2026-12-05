@@ -30,6 +30,7 @@
     var setupButton = document.getElementById('offlineSetupButton');
     var statusBox = document.getElementById('offlineSetupStatus');
     var iterations = 210000;
+    var assetVersion = '?v=' + @json((string) env('JS_VERSION'));
     var authUserId = {{ (int) Auth::id() }};
     var activeServiceIds = @json(Session::get('service_ids') ?: []);
     var companyInfo = {
@@ -72,7 +73,7 @@
         '/assets1/css/lib/bootstrap.min.css',
         '/assets1/css/style.css',
         '/assets/css/selectize.css',
-        '/assets/css/custom.css',
+        '/assets/css/custom.css' + assetVersion,
         '/plugins/bootstrap-datepicker/css/datepicker3.css',
         '/assets1/js/lib/jquery-3.7.1.min.js',
         '/assets1/js/lib/bootstrap.bundle.min.js',
@@ -85,10 +86,10 @@
         '/assets/scripts/ng-file-upload.min.js',
         '/assets/scripts/angular-selectize.js',
         '/assets/scripts/jcs-auto-validate.js',
-        '/assets/scripts/core/custom.js',
-        '/assets/scripts/core/app.js',
-        '/assets/scripts/core/services.js',
-        '/assets/scripts/core/controller.js'
+        '/assets/scripts/core/custom.js' + assetVersion,
+        '/assets/scripts/core/app.js' + assetVersion,
+        '/assets/scripts/core/services.js' + assetVersion,
+        '/assets/scripts/core/controller.js' + assetVersion
     ];
     var requiredInitRoutes = {
         1: ['/api/sitting/init'],
@@ -258,14 +259,20 @@
     }
 
     function cachePages() {
-        var pages = pageRoutes.map(function (route) {
-            return fetch(base_url + route, { credentials: 'same-origin' }).catch(function () { return null; });
-        });
-        var assets = assetRoutes.map(function (route) {
-            return fetch(base_url + route, { credentials: 'same-origin' }).catch(function () { return null; });
-        });
-        return Promise.all(pages.concat(assets)).then(function (results) {
-            if (!results[1] || !results[1].ok) throw new Error('Dashboard offline ke liye cache nahi ho saka. Setup dobara try karein.');
+        return caches.open('aadhya-offline-v2').then(function (cache) {
+            return Promise.all(pageRoutes.concat(assetRoutes).map(function (route) {
+                var url = new URL(base_url + route).href;
+                return fetch(url, { credentials: 'same-origin', cache: 'reload' }).then(function (response) {
+                    if (!response.ok || response.redirected || response.url !== url) {
+                        throw new Error('Offline resource unavailable');
+                    }
+                    return cache.put(url, response);
+                }).catch(function () {
+                    if (route === '/login' || route === '/admin/dashboard' || assetRoutes.indexOf(route) !== -1) {
+                        throw new Error('Offline setup me ' + route + ' cache nahi ho saka. Online login karke setup dobara karein.');
+                    }
+                });
+            }));
         });
     }
 
@@ -329,12 +336,8 @@
                 });
             });
         }).then(function () {
-            if ('serviceWorker' in navigator) {
-                return navigator.serviceWorker.register(base_url + '/service-worker.js')
-                    .then(function () { return navigator.serviceWorker.ready; })
-                    .catch(function () { return null; });
-            }
-            return null;
+            return navigator.serviceWorker.register(base_url + '/service-worker.js')
+                .then(function () { return navigator.serviceWorker.ready; });
         }).then(function () {
             return Promise.all([cacheSetupData(), cachePages()]);
         }).then(function () {

@@ -33,6 +33,7 @@
     var assetVersion = '?v=' + @json((string) env('JS_VERSION'));
     var authUserId = {{ (int) Auth::id() }};
     var activeServiceIds = @json(Session::get('service_ids') ?: []);
+    activeServiceIds = activeServiceIds.map(Number);
     var companyInfo = {
         name: @json(Session::get('client_name')),
         print_name: @json(Session::get('print_name')),
@@ -53,21 +54,10 @@
         '/api/scanning/init',
         '/api/rest/init'
     ];
-    var pageRoutes = [
-        '/login',
-        '/admin/dashboard',
-        '/admin/sitting',
-        '/admin/recliners',
-        '/admin/cloak-rooms',
-        '/admin/daily-entries',
-        '/admin/massage',
-        '/admin/locker',
-        '/admin/rooms/1',
-        '/admin/rooms/2',
-        '/admin/rooms/3',
-        '/admin/scanning',
-        '/admin/rest'
-    ];
+    var billingPages = @json(config('offline.billing_pages'));
+    var pageRoutes = ['/login', '/admin/dashboard'].concat(Object.keys(billingPages).filter(function (route) {
+        return activeServiceIds.indexOf(billingPages[route]) !== -1;
+    }));
     var assetRoutes = [
         '/assets1/css/remixicon.css',
         '/assets1/css/lib/bootstrap.min.css',
@@ -247,7 +237,7 @@
             if (!results.some(Boolean)) throw new Error('Billing data cache nahi ho saka. Internet/login check karke dobara setup karein.');
             var required = [];
             activeServiceIds.forEach(function (serviceId) {
-                (requiredInitRoutes[Number(serviceId)] || []).forEach(function (route) {
+                (requiredInitRoutes[serviceId] || []).forEach(function (route) {
                     if (required.indexOf(route) === -1) required.push(route);
                 });
             });
@@ -259,18 +249,19 @@
     }
 
     function cachePages() {
-        return caches.open('aadhya-offline-v2').then(function (cache) {
+        return Promise.all([caches.open('aadhya-offline-v2'), caches.open('aadhya-billing-pages-v1')]).then(function (pageCaches) {
+            var sharedCache = pageCaches[0];
+            var billingCache = pageCaches[1];
             return Promise.all(pageRoutes.concat(assetRoutes).map(function (route) {
                 var url = new URL(base_url + route).href;
                 return fetch(url, { credentials: 'same-origin', cache: 'reload' }).then(function (response) {
                     if (!response.ok || response.redirected || response.url !== url) {
                         throw new Error('Offline resource unavailable');
                     }
-                    return cache.put(url, response);
+                    if (route.indexOf('/admin/') !== 0) return sharedCache.put(url, response);
+                    return billingCache.put(url + '?offline_user=' + authUserId, response);
                 }).catch(function () {
-                    if (route === '/login' || route === '/admin/dashboard' || assetRoutes.indexOf(route) !== -1) {
-                        throw new Error('Offline setup me ' + route + ' cache nahi ho saka. Online login karke setup dobara karein.');
-                    }
+                    throw new Error('Offline setup me ' + route + ' cache nahi ho saka. Online login karke setup dobara karein.');
                 });
             }));
         });
@@ -318,6 +309,11 @@
                 return data;
             });
         }).then(function (data) {
+            return navigator.serviceWorker.register(base_url + '/service-worker.js')
+                .then(function () { return navigator.serviceWorker.ready; })
+                .then(function () { return Promise.all([cacheSetupData(), cachePages()]); })
+                .then(function () { return data; });
+        }).then(function (data) {
             var salt = crypto.getRandomValues(new Uint8Array(16));
             return makeVerifier(pin, salt).then(function (verifier) {
                 return saveRecord('operators', {
@@ -335,11 +331,6 @@
                     saved_at: Date.now()
                 });
             });
-        }).then(function () {
-            return navigator.serviceWorker.register(base_url + '/service-worker.js')
-                .then(function () { return navigator.serviceWorker.ready; });
-        }).then(function () {
-            return Promise.all([cacheSetupData(), cachePages()]);
         }).then(function () {
             setStatus('Offline setup complete. Is operator ka PIN aur billing data is PC/browser me save hai. Doosre operator ko bhi online login karke apna setup karna hoga. Offline bill OFF number ke saath print hoga aur net aate hi sync hoga.', 'success');
             document.getElementById('offlinePin').value = '';

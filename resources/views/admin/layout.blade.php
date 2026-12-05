@@ -101,7 +101,7 @@
                             </a>
                          </li>
                          <li>
-                            <a href="{{url('logout')}}" class="dropdown-item rounded text-secondary-light bg-hover-neutral-200 text-hover-neutral-900 d-flex align-items-center gap-2 py-6">
+                            <a id="logoutLink" href="{{url('logout')}}" class="dropdown-item rounded text-secondary-light bg-hover-neutral-200 text-hover-neutral-900 d-flex align-items-center gap-2 py-6">
                                 <i class="ri-shut-down-line"></i>
                                 Log Out
                             </a>
@@ -116,6 +116,7 @@
         </div>
 
         <div class="dashboard-main-body">
+            <div id="offlineNavigationNotice" class="alert alert-warning" style="display:none;" role="status"></div>
             <div id="offlineBillNotice" class="alert alert-warning" style="display:none;" role="status"></div>
             @yield('main')
         </div>
@@ -131,45 +132,46 @@
         var authCheck = "{{Auth::user()->is_auto_alert_access}}";
         var api_key = "{{Auth::user()->api_token}}";
         var auth_user_id = {{ (int) Auth::id() }};
+        var offlinePage = new URLSearchParams(window.location.search).get('offline') === '1';
         try {
-            if (!navigator.onLine) {
+            if (offlinePage || !navigator.onLine) {
                 window.aadhyaOfflineSession = JSON.parse(localStorage.getItem('aadhyaOfflineSession') || 'null');
             }
         } catch (e) {
             window.aadhyaOfflineSession = null;
         }
-        if (window.aadhyaOfflineSession) {
-            var offlineServiceRoutes = {
-                '/admin/sitting': 1,
-                '/admin/cloak-rooms': 2,
-                '/admin/daily-entries': 3,
-                '/admin/massage': 4,
-                '/admin/locker': 5,
-                '/admin/recliners': 7,
-                '/admin/rooms': 8,
-                '/admin/scanning': 9,
-                '/admin/rest': 10
-            };
+        if (offlinePage && (!window.aadhyaOfflineSession || Number(window.aadhyaOfflineSession.user_id) !== auth_user_id)) {
+            document.body.hidden = true;
+            window.location.replace(base_url + '/login?offline=1');
+        } else if (window.aadhyaOfflineSession) {
+            var offlineServiceRoutes = @json(config('offline.billing_pages'));
             var offlineAllowedServices = (window.aadhyaOfflineSession.service_ids || []).map(Number);
-            var offlineCurrentPath = window.location.pathname;
-            var offlineCurrentServiceRoute = Object.keys(offlineServiceRoutes).find(function (route) {
-                return offlineCurrentPath === route || offlineCurrentPath.indexOf(route + '/') === 0;
-            });
-            if (offlineCurrentServiceRoute && offlineAllowedServices.indexOf(offlineServiceRoutes[offlineCurrentServiceRoute]) === -1) {
-                window.location.replace(base_url + '/admin/dashboard');
+            var basePath = new URL(base_url).pathname.replace(/\/$/, '');
+            var currentService = offlineServiceRoutes[window.location.pathname.slice(basePath.length)];
+            if (currentService && offlineAllowedServices.indexOf(currentService) === -1) {
+                window.location.replace(base_url + '/admin/dashboard' + (offlinePage ? '?offline=1' : ''));
             }
-            document.querySelectorAll('#sidebar-menu a[href]').forEach(function (link) {
-                var linkPath = new URL(link.href, window.location.href).pathname;
-                var serviceRoute = Object.keys(offlineServiceRoutes).find(function (route) {
-                    return linkPath === route || linkPath.indexOf(route + '/') === 0;
-                });
-                if (serviceRoute && offlineAllowedServices.indexOf(offlineServiceRoutes[serviceRoute]) === -1) {
-                    var item = link.closest('li');
+            document.querySelectorAll('a[href]').forEach(function (link) {
+                var linkUrl = new URL(link.href, window.location.href);
+                if (linkUrl.origin !== window.location.origin || linkUrl.pathname.indexOf(basePath + '/admin/') !== 0) return;
+
+                var linkPath = linkUrl.pathname.slice(basePath.length);
+                var serviceId = offlineServiceRoutes[linkPath];
+                if (linkPath === '/admin/dashboard' || (serviceId && offlineAllowedServices.indexOf(serviceId) !== -1)) {
+                    if (offlinePage) {
+                        linkUrl.searchParams.set('offline', '1');
+                        link.href = linkUrl.href;
+                    }
+                } else if (offlinePage) {
+                    link.addEventListener('click', function (event) {
+                        event.preventDefault();
+                        var notice = document.getElementById('offlineNavigationNotice');
+                        notice.textContent = 'Yeh page online login ke baad khulega.';
+                        notice.style.display = '';
+                    });
+                } else if (serviceId || (linkPath === '/admin/users' && Number(window.aadhyaOfflineSession.priv) !== 2)) {
+                    var item = link.closest('#sidebar-menu li');
                     if (item) item.style.display = 'none';
-                }
-                if (linkPath.indexOf('/admin/users') === 0 && Number(window.aadhyaOfflineSession.priv) !== 2) {
-                    var userItem = link.closest('li');
-                    if (userItem) userItem.style.display = 'none';
                 }
             });
         }
@@ -211,16 +213,33 @@
       (function () {
         var offlineSwitchLink = document.getElementById('offlineSwitchLink');
         function updateOfflineSwitchLink() {
-          if (offlineSwitchLink) offlineSwitchLink.style.display = navigator.onLine ? 'none' : '';
+          offlineSwitchLink.style.display = navigator.onLine && !offlinePage ? 'none' : '';
         }
         updateOfflineSwitchLink();
         window.addEventListener('online', function () {
+          if (offlinePage) return;
           window.aadhyaOfflineSession = null;
           localStorage.removeItem('aadhyaOfflineSession');
           localStorage.removeItem('aadhyaOfflineLoginActive');
           updateOfflineSwitchLink();
         });
         window.addEventListener('offline', updateOfflineSwitchLink);
+        if (offlinePage) {
+          function leaveOfflineSession(event, destination) {
+            event.preventDefault();
+            localStorage.removeItem('aadhyaOfflineSession');
+            localStorage.removeItem('aadhyaOfflineLoginActive');
+            caches.open('aadhya-billing-pages-v1').then(function (cache) {
+              return cache.delete(base_url + '/_offline/session');
+            }).finally(function () { window.location.href = destination; });
+          }
+          offlineSwitchLink.addEventListener('click', function (event) {
+            leaveOfflineSession(event, offlineSwitchLink.href);
+          });
+          document.getElementById('logoutLink').addEventListener('click', function (event) {
+            leaveOfflineSession(event, navigator.onLine ? event.currentTarget.href : base_url + '/login?offline=1');
+          });
+        }
         function refreshOfflineBillNotice() {
           if (!window.indexedDB) return;
           var request = indexedDB.open('aadhyaOfflineBilling', 2);

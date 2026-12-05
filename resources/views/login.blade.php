@@ -136,6 +136,7 @@
         var pinInput = document.getElementById('offlineLoginPin');
         var statusBox = document.getElementById('offlineLoginStatus');
         var offlineRequested = new URLSearchParams(window.location.search).get('offline') === '1';
+        var offlineSessionKey = base_url + '/_offline/session';
 
         if ('serviceWorker' in navigator && window.isSecureContext) {
             navigator.serviceWorker.register(base_url + '/service-worker.js').catch(function () {});
@@ -144,6 +145,9 @@
             if (navigator.onLine) {
                 localStorage.removeItem('aadhyaOfflineSession');
                 localStorage.removeItem('aadhyaOfflineLoginActive');
+                if (window.caches) {
+                    caches.open('aadhya-billing-pages-v1').then(function (cache) { return cache.delete(offlineSessionKey); });
+                }
             }
         });
 
@@ -239,12 +243,15 @@
                 return deriveVerifier(pin, operator.pin_salt, operator.pin_iterations).then(function (verifier) {
                     if (verifier !== operator.pin_verifier) throw new Error('Offline PIN sahi nahi hai.');
                     var dashboardUrl = base_url + '/admin/dashboard';
-                    return caches.match(dashboardUrl, { cacheName: 'aadhya-offline-v2' }).then(function (dashboard) {
-                        if (!dashboard) throw new Error('Offline dashboard save nahi mila. Online login karke Offline Setup dobara karein.');
-                        window.aadhyaOfflineSession = operator;
+                    return caches.open('aadhya-billing-pages-v1').then(function (cache) {
+                        return cache.match(dashboardUrl + '?offline_user=' + userId).then(function (dashboard) {
+                            if (!dashboard) throw new Error('Offline dashboard save nahi mila. Online login karke Offline Setup dobara karein.');
+                            return cache.put(offlineSessionKey, new Response(String(userId)));
+                        });
+                    }).then(function () {
                         localStorage.setItem('aadhyaOfflineSession', JSON.stringify(operator));
                         localStorage.setItem('aadhyaOfflineLoginActive', '1');
-                        window.location.href = dashboardUrl;
+                        window.location.href = dashboardUrl + '?offline=1';
                     });
                 });
             }).catch(function (error) {

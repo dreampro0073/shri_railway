@@ -1,7 +1,13 @@
 var CACHE_NAME = 'aadhya-offline-v2';
+var BILLING_PAGES_CACHE = 'aadhya-billing-pages-v1';
 var APP_SCOPE = new URL(self.registration.scope);
 var OFFLINE_PAGE = new URL('offline.html', APP_SCOPE).href;
 var OFFLINE_LOGIN = new URL('login', APP_SCOPE).href;
+var OFFLINE_SESSION_KEY = new URL('_offline/session', APP_SCOPE).href;
+
+function isOfflineBillingPage(path) {
+    return /^\/admin\/(dashboard|sitting|cloak-rooms|daily-entries|massage|locker|recliners|rooms\/[1-3]|scanning|rest)$/.test(path);
+}
 
 function appPath(pathname) {
     return pathname.indexOf(APP_SCOPE.pathname) === 0
@@ -145,6 +151,22 @@ self.addEventListener('fetch', function (event) {
 
     if (request.mode === 'navigate') {
         var navigationPath = appPath(url.pathname);
+        if (isOfflineBillingPage(navigationPath) && url.searchParams.get('offline') === '1') {
+            event.respondWith(caches.open(BILLING_PAGES_CACHE).then(function (cache) {
+                return cache.match(OFFLINE_SESSION_KEY).then(function (session) {
+                    if (!session) return Response.redirect(OFFLINE_LOGIN + '?offline=1');
+                    return session.text().then(function (userId) {
+                        url.search = '';
+                        url.searchParams.set('offline_user', userId);
+                        return cache.match(url.href);
+                    }).then(function (page) {
+                        return page || caches.match(OFFLINE_PAGE, { cacheName: CACHE_NAME });
+                    });
+                });
+            }));
+            return;
+        }
+
         if (navigationPath.indexOf('/admin/') === 0 && navigationPath.indexOf('/print') !== -1) {
             event.respondWith(renderQueuedBill(navigationPath).then(function (billPage) {
                 if (billPage) return billPage;
@@ -171,11 +193,10 @@ self.addEventListener('fetch', function (event) {
                 }
                 return response;
             }).catch(function () {
-                var path = appPath(url.pathname);
-                return caches.match(request, { ignoreSearch: true }).then(function (cached) {
+                return caches.match(request, { cacheName: CACHE_NAME, ignoreSearch: true }).then(function (cached) {
                     if (cached) return cached;
-                    return caches.match(OFFLINE_LOGIN).then(function (loginPage) {
-                        return loginPage || caches.match(OFFLINE_PAGE);
+                    return caches.match(OFFLINE_LOGIN, { cacheName: CACHE_NAME }).then(function (loginPage) {
+                        return loginPage || caches.match(OFFLINE_PAGE, { cacheName: CACHE_NAME });
                     });
                 });
             })

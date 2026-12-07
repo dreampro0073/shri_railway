@@ -1,5 +1,5 @@
 <?php 
-    $version = "1.0.9";
+    $version = "1.1.0";
 ?>
 <!DOCTYPE html>
 <html lang="en">

@@ -3,7 +3,7 @@
 		<div class="row">
 			<div class="col-md-4">
 				<div class="footer-brand">
-					<img alt="Aadhyasri Web Solutions" src="{{url('front-end/images/AashyaFinal1.png')}}">
+					<img alt="Aadhyasri Web Solutions" src="{{url('front-end/images/AashyaFinal1V1.png')}}">
 					<p>A Haridwar-based team building websites, apps and IT systems for
 						businesses that want technology that actually works.</p>
 					<div class="social-links">

@@ -3,7 +3,7 @@
 		<div class="row">
 			<div class="col-md-4 col-6">
 				<div class="logo">
-					<img alt="Aadhyasri Web Solutions | Best IT Company In Haridwar" src="{{url('front-end/images/AashyaFinal1.png')}}">
+					<img alt="Aadhyasri Web Solutions | Best IT Company In Haridwar" src="{{url('front-end/images/AashyaFinal1V1.png')}}">
 				</div>
 			</div>
 			<div class="col-6 d-block d-md-none">

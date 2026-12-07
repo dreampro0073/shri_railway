@@ -20,7 +20,7 @@
     <meta property="og:description" content="Professional web development & digital solutions for your business.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="{{ url('/') }}">
-    <meta property="og:image" content="{{ url('front-end/images/AashyaFinal1.png') }}">
+    <meta property="og:image" content="{{ url('front-end/images/AashyaFinal1V1.png') }}">
 
     <!-- Favicon -->
     <link rel="icon" sizes="32x32" type="image/x-icon" href="{{ url('assets/img/favicon.png') }}">

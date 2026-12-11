@@ -40,8 +40,11 @@ use App\Http\Controllers\WebController;
 |
 */
 
-Route::get('/login', [UserController::class,'login'])->name("login");
-Route::get('/', [WebController::class,'home'])->name("home");
+// Route::get('/login', [UserController::class,'login'])->name("login");
+// Route::get('/', [WebController::class,'home'])->name("home");
+
+Route::get('/login', [UserController::class, 'login'])->name('login');
+Route::get('/', [UserController::class, 'login']);
 Route::get('/webcam', [UserController::class,'webCam']);
 Route::get('/webcam/get', [WebcamController::class,'webCamGet']);
 Route::post('/webcam/store', [WebcamController::class, 'store']);

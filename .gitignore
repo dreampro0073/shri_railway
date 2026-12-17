@@ -17,3 +17,4 @@ gulp
 node_modules
 vendor_old
 public/temp
+.env_online
